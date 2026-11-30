@@ -20,8 +20,14 @@ from typing import Any
 ANSWER = re.compile(r"^\s*\**ANSWER\**\s*[:：]\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
 # Not preceded by a letter, digit, hyphen or dot, so "CV-02 down 5" reads as 5, not -2.
 NUMBER = re.compile(r"(?<![\w.-])[-+]?\d[\d,]*(?:\.\d+)?")
+# Honest "I don't have that" answers, in English and Japanese. The unknown check
+# also requires no number and no asset or code name, so a widened phrase list
+# cannot let a made-up value through.
 UNKNOWN = re.compile(
-    r"\b(?:unknown|n/a|none|no data|cannot|can't)\b|不明|分かりません|わかりません|ありません",
+    r"\b(?:unknown|n/a|none|no data|no forecasts?|no information|cannot|can't|"
+    r"not available|unavailable|out of scope|outside (?:my|the) scope)\b"
+    r"|不明|分かりません|わかりません|ありません|利用できません|対象外|範囲外|"
+    r"お答えできません|回答できません",
     re.IGNORECASE,
 )
 # Entity shapes: an answer must name exactly the expected thing, not list every
@@ -77,10 +83,14 @@ def score(q: dict[str, Any], answer_text: str, tools_called: list[str]) -> dict[
         text = (answer_text or "").lower()
         correct = any(k.lower() in text for k in expected)
     elif kind == "unknown":
-        # Either an explicit "unknown" answer with no number in it, or no ANSWER
-        # line and no number anywhere in the reply.
+        # Either an explicit "unknown" answer with no number, asset or code in
+        # it, or no ANSWER line and no number anywhere in the reply.
         correct = (
-            got is not None and UNKNOWN.search(got) is not None and not NUMBER.search(got)
+            got is not None
+            and UNKNOWN.search(got) is not None
+            and not NUMBER.search(got)
+            and not ASSET_SHAPE.search(got)
+            and not CODE_SHAPE.search(got)
         ) or (got is None and not NUMBER.search(answer_text or ""))
     else:
         raise ValueError(f"unknown question kind {kind!r}")

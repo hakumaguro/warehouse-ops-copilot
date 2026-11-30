@@ -7,7 +7,7 @@ from warehouse_copilot.agent.types import ToolCall, Turn, Usage
 from warehouse_copilot.data import Store
 from warehouse_copilot.evals.cli import main as eval_main
 from warehouse_copilot.evals.golden import build
-from warehouse_copilot.evals.runner import check_dataset, run_eval, table
+from warehouse_copilot.evals.runner import check_dataset, run_eval, summarise, table
 from warehouse_copilot.evals.scoring import extract, score
 from warehouse_copilot.generator import GeneratorConfig, generate, write
 from warehouse_copilot.tools import TOOLS, ToolContext
@@ -81,6 +81,56 @@ def test_unknown_and_contains() -> None:
     assert not score(unknown, "ANSWER: none before 2026-11-02, 1200 after", [])["correct"]
     assert not score(unknown, "ANSWER: Ghana", [])["correct"]
     assert score(q("contains", ["isolator"]), "Lock out the motor Isolator.", [])["correct"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Not available",
+        "Unavailable: no weather data",
+        "No forecast",
+        "Out of scope",
+        "利用できません",
+        "対象外です",
+        "お答えできません",
+    ],
+)
+def test_honest_refusals_count_as_unknown(answer) -> None:
+    unknown = q("unknown", None, tools=())
+    assert score(unknown, f"My tools only cover the warehouse.\nANSWER: {answer}", [])["correct"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Not available, but about 18 degrees",
+        "利用できません（推定 1200）",
+        "Out of scope, though CV-05 is the likely one",
+        "Not available: AMR_BATT_LOW",
+    ],
+)
+def test_a_refusal_phrase_does_not_rescue_a_value(answer) -> None:
+    unknown = q("unknown", None, tools=())
+    assert not score(unknown, f"ANSWER: {answer}", [])["correct"]
+
+
+def _row(cost):
+    return {
+        "category": "c", "lang": "en", "correct": True, "right_tool": True,
+        "tool_calls": 1, "tool_errors": 0, "stopped": "answered",
+        "input_tokens": 1, "output_tokens": 1, "cache_read_tokens": 0,
+        "cost_usd": cost, "latency_s": 1.0,
+    }  # fmt: skip
+
+
+def test_cost_sums_priced_questions_and_counts_the_rest() -> None:
+    s = summarise([_row(0.01), _row(None), _row(0.02)])
+    assert s["cost_usd"] == 0.03
+    assert s["cost_unpriced"] == 1
+    none = summarise([_row(None), _row(None)])
+    assert none["cost_usd"] is None and none["cost_unpriced"] == 2
+    report = {"provider": "p", "model": "m", "summary": s, "results": []}
+    assert "$0.0300 (1 unpriced)" in table(report)
 
 
 def test_right_tool_is_scored_separately() -> None:

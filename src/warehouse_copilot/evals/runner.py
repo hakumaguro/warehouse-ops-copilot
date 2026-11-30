@@ -64,7 +64,13 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "input_tokens": sum(r["input_tokens"] for r in rows),
         "output_tokens": sum(r["output_tokens"] for r in rows),
         "cache_read_tokens": sum(r["cache_read_tokens"] for r in rows),
-        "cost_usd": None if any(c is None for c in costs) else round(sum(costs), 4),
+        # Sum of the questions with a known price. A reply from a model with no
+        # listed price (a refusal fallback, say) has no cost; it is counted in
+        # cost_unpriced so the total is never mistaken for the full bill.
+        "cost_usd": round(sum(c for c in costs if c is not None), 4)
+        if any(c is not None for c in costs)
+        else None,
+        "cost_unpriced": sum(c is None for c in costs),
         "latency_p50_s": round(lat[len(lat) // 2], 2),
         "latency_p95_s": round(lat[min(len(lat) - 1, int(0.95 * len(lat)))], 2),
     }
@@ -130,6 +136,8 @@ def table(report: dict[str, Any]) -> str:
         *[f"| lang: {k} | {v} |" for k, v in s["by_lang"].items()],
     ]
     cost = "n/a" if s["cost_usd"] is None else f"${s['cost_usd']:.4f}"
+    if s["cost_usd"] is not None and s.get("cost_unpriced"):
+        cost += f" ({s['cost_unpriced']} unpriced)"
     lines += [
         "",
         f"tool calls/question {s['mean_tool_calls']}, tool errors {s['tool_errors']}, "

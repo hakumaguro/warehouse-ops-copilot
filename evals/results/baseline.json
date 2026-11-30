@@ -33,6 +33,7 @@
   "output_tokens": 0,
   "cache_read_tokens": 0,
   "cost_usd": null,
+  "cost_unpriced": 30,
   "latency_p50_s": 0.01,
   "latency_p95_s": 0.45
  },

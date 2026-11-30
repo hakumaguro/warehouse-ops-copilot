@@ -357,3 +357,19 @@ def test_pricing() -> None:
     assert cost_usd("claude-opus-5-5", u) == pytest.approx(4 + 20 + 5)
     assert cost_usd("claude-sonnet-5-5", Usage(cache_read_tokens=1_000_000)) == 0.10
     assert cost_usd("unknown-model", u) is None
+
+
+def test_replay_labels_the_run_with_its_main_model(tmp_path) -> None:
+    # One reply from a refusal fallback model must not relabel the whole run.
+    path = tmp_path / "rec.jsonl"
+    rows = [("a", "claude-opus-5-5"), ("b", "claude-opus-5-5"), ("c", "fallback-model")]
+    path.write_text(
+        "".join(
+            json.dumps({"question": q, "provider": "claude", "model": m, "turns": []}) + "\n"
+            for q, m in rows
+        ),
+        "utf-8",
+    )
+    client = ReplayClient(path)
+    client.start("", "c", [])
+    assert client.model == "claude-opus-5-5"

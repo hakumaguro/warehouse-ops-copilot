@@ -61,7 +61,10 @@ class ReplayClient:
                 if line.strip():
                     row = json.loads(line)
                     self.runs[row["question"]] = row  # the latest recording of a question wins
-        self.model = next(iter(self.runs.values()))["model"] if self.runs else "none"
+        # The model most of the recording used. A single reply from a refusal
+        # fallback model should not relabel the whole run.
+        models = [r["model"] for r in self.runs.values()]
+        self.model = max(set(models), key=models.count) if models else "none"
 
     @property
     def questions(self) -> list[str]:
@@ -71,5 +74,4 @@ class ReplayClient:
         if question not in self.runs:
             raise KeyError(f"no recording for this question in {self.path.name}")
         row = self.runs[question]
-        self.model = row["model"]
         return ReplaySession([Turn.from_dict(t) for t in row["turns"]], row.get("tool_results"))

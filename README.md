@@ -18,7 +18,12 @@ Q:  Which conveyor ran hottest yesterday?
 | agent | correct | right tool | cost per question | p50 latency |
 |---|---|---|---|---|
 | Offline rule baseline (keyword rules, not an LLM) | 40.0% | 83.3% | $0 | 0.01 s |
-| Claude agent | *run `make eval-claude`* | | | |
+| Claude agent (`claude-opus-5-5`) | 100% (30/30) | 100% | ~$0.008 | 3.4 s |
+
+The Claude run first scored 96.7% (29/30). The one miss, O02 ("What will the weather be in
+Tokyo tomorrow?"), was a correct refusal, `ANSWER: Not available`, that the scorer's list of
+refusal phrases did not include. After the scorer fix it is re-scored from the recording with
+`make eval-replay`, and no other question changed. Both result files are in `evals/results/`.
 
 **Failure-risk model, on a held-out month** ([model card](docs/model_card.md)):
 
