@@ -13,8 +13,9 @@ Choices:
 - Server-side refusal fallback is on ("default" routing): if a safety
   classifier declines, the API re-runs the request on a fallback model in the
   same call. A final stop_reason of "refusal" means every model declined.
-- The system prompt and tools carry a cache breakpoint: they are identical on
-  every step, so later steps read them from cache.
+- One cache breakpoint, on the system prompt. Tools come before the system
+  prompt in the cached prefix, so that breakpoint covers both; they are
+  identical on every step, so later steps read them from cache.
 """
 
 from __future__ import annotations

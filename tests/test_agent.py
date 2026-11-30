@@ -313,8 +313,34 @@ def test_record_and_replay_round_trip(env, tmp_path) -> None:
     again = run(q, replay, ctx)
     assert again.answer == live.answer
     assert [c["result"] for c in again.tool_calls] == [c["result"] for c in live.tool_calls]
+    assert not again.tool_drift
     with pytest.raises(KeyError, match="no recording"):
         run("never recorded", replay, ctx)
+
+
+def test_replay_flags_tool_drift(env, tmp_path) -> None:
+    ctx, _, _ = env
+    q = "Which conveyor ran hottest on 2026-11-20?"
+    path = tmp_path / "rec.jsonl"
+    save(path, run(q, BaselineClient(ctx.last_day), ctx))
+    row = json.loads(path.read_text())
+    row["tool_results"] = ['{"stale": true}']  # what an older version of the tool returned
+    path.write_text(json.dumps(row) + "\n")
+    assert run(q, ReplayClient(path), ctx).tool_drift
+
+
+def test_max_tokens_is_not_an_answer(env) -> None:
+    ctx, _, _ = env
+    r = run("q", Scripted([turn("The hottest conveyor was", stop="max_tokens")]), ctx)
+    assert r.stopped == "max_tokens"
+
+
+def test_openai_refusal_is_mapped(env) -> None:
+    ctx, _, _ = env
+    resp = _openai_response(content=None, finish="stop")
+    resp.choices[0].message.refusal = "I can't help with that."
+    r = run("q", OpenAIClient(model="m", client=FakeOpenAI([resp])), ctx)
+    assert r.stopped == "refusal" and r.answer == "I can't help with that."
 
 
 def test_make_client_and_cli(env, capsys) -> None:

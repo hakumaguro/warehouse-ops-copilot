@@ -15,7 +15,8 @@
     "d_drain_24h",
     "d_drain_72h",
     "d_queue_3h",
-    "queue_max_3h"
+    "queue_max_3h",
+    "since_down_h"
   ],
   "threshold": 0.625,
   "train_seeds": [
@@ -48,25 +49,25 @@
     "valid": {
       "rows": 26587,
       "positive_rate": 0.0181,
-      "pr_auc": 0.581,
+      "pr_auc": 0.602,
       "threshold": 0.625,
       "incidents": 20,
-      "caught": 14,
-      "recall": 0.7,
-      "median_lead_h": 17.2,
-      "false_alert_days_per_week": 2.8,
+      "caught": 15,
+      "recall": 0.75,
+      "median_lead_h": 19.0,
+      "false_alert_days_per_week": 2.1,
       "by_mode": [
         {
           "failure_mode": "battery_fade",
           "incidents": 5,
-          "caught": 4,
-          "median_lead_h": 17.9
+          "caught": 5,
+          "median_lead_h": 19.0
         },
         {
           "failure_mode": "bearing_wear",
           "incidents": 5,
           "caught": 5,
-          "median_lead_h": 21.6
+          "median_lead_h": 19.6
         },
         {
           "failure_mode": "sensor_flap",
@@ -85,19 +86,19 @@
     "test": {
       "rows": 26588,
       "positive_rate": 0.0181,
-      "pr_auc": 0.513,
+      "pr_auc": 0.554,
       "threshold": 0.625,
       "incidents": 20,
       "caught": 15,
       "recall": 0.75,
-      "median_lead_h": 20.2,
-      "false_alert_days_per_week": 5.61,
+      "median_lead_h": 21.0,
+      "false_alert_days_per_week": 3.74,
       "by_mode": [
         {
           "failure_mode": "battery_fade",
           "incidents": 5,
           "caught": 5,
-          "median_lead_h": 20.3
+          "median_lead_h": 23.1
         },
         {
           "failure_mode": "bearing_wear",
@@ -121,19 +122,20 @@
     }
   },
   "importance_gain": {
-    "kind_code": 481.6,
-    "run_min": 786.4,
-    "d_current_6h": 1135.7,
-    "d_current_24h": 4664.6,
-    "d_temp_6h": 4007.4,
-    "d_temp_24h": 5016.5,
-    "d_temp_trend": 22794.9,
-    "blips_6h": 4652.9,
-    "blips_24h": 8745.1,
-    "blips_trend": 5530.5,
-    "d_drain_24h": 19598.8,
-    "d_drain_72h": 7817.4,
-    "d_queue_3h": 1351.2,
-    "queue_max_3h": 1610.0
+    "kind_code": 3104.0,
+    "run_min": 571.4,
+    "d_current_6h": 1130.3,
+    "d_current_24h": 4980.6,
+    "d_temp_6h": 1858.5,
+    "d_temp_24h": 5086.2,
+    "d_temp_trend": 21801.7,
+    "blips_6h": 5144.4,
+    "blips_24h": 6254.0,
+    "blips_trend": 6771.6,
+    "d_drain_24h": 14132.1,
+    "d_drain_72h": 12865.2,
+    "d_queue_3h": 1371.7,
+    "queue_max_3h": 377.5,
+    "since_down_h": 4896.0
   }
 }

@@ -58,12 +58,24 @@ def test_data_end_is_last_minute(store) -> None:
         "INSTALL httpfs",
         "SET enable_external_access = true",
         "COPY telemetry TO '/tmp/out.csv'",
+        "SET allowed_paths = []",
     ],
 )
 def test_connection_is_locked_down(store, sql) -> None:
     s, _ = store
     with pytest.raises(duckdb.Error):
         s.df(sql)
+
+
+@pytest.mark.parametrize("target", ["copy_out.csv", "telemetry.parquet", "manifest.json"])
+def test_cannot_write_or_read_other_files_in_the_dataset_folder(store, target) -> None:
+    s, _ = store
+    path = (s.data_dir / target).resolve().as_posix()
+    with pytest.raises(duckdb.Error):
+        s.df(f"COPY assets TO '{path}' (FORMAT csv)")
+    if target == "manifest.json":
+        with pytest.raises(duckdb.Error):
+            s.df(f"SELECT * FROM read_text('{path}')")
 
 
 def test_missing_dataset_has_clear_error(tmp_path) -> None:

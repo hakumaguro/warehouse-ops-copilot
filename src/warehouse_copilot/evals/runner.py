@@ -53,6 +53,7 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "by_lang": {k: _pct(v, "correct") for k, v in sorted(by["lang"].items())},
         "mean_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 2),
         "tool_errors": sum(r["tool_errors"] for r in rows),
+        "tool_drift": sum(bool(r.get("tool_drift")) for r in rows),
         "stopped": dict(
             sorted(
                 {
@@ -103,7 +104,9 @@ def run_eval(
                 "output_tokens": r.usage.output_tokens,
                 "cache_read_tokens": r.usage.cache_read_tokens,
                 "cost_usd": r.cost_usd,
-                "latency_s": r.latency_s,
+                # Rounded so a re-run on the same code gives the same file.
+                "latency_s": round(r.latency_s, 2),
+                "tool_drift": r.tool_drift,
             }
         )
     return {

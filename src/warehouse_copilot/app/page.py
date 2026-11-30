@@ -76,6 +76,8 @@ def ask_tab(ctx: ToolContext, mode: str) -> None:
             st.write(item.question)
         with st.chat_message("assistant"):
             st.write(item.answer)
+            if item.tool_drift:
+                st.warning("A tool returned something other than the recording. Re-record it.")
             show_trace(item)
 
     question = None

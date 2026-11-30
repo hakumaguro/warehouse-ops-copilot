@@ -72,18 +72,29 @@ VIEWS: dict[str, str] = {
     """,
     # Daily health summary per asset: the raw material for risk and for questions
     # like "which conveyor ran hottest yesterday?".
+    # A photo-eye blip is a CV_SENSOR run of at most 5 minutes; the long run of a
+    # real outage is not counted. Runs are found by the classic gaps-and-islands
+    # trick: within one run, both row numbers grow together, so their difference
+    # is constant.
     "v_asset_daily": f"""
-        WITH t AS (
+        WITH s AS (
             SELECT *, CAST(timezone('{TZ}', ts) AS DATE) AS date_local,
                    battery_pct - lag(battery_pct) OVER (PARTITION BY asset_id ORDER BY ts)
-                       AS battery_delta
+                       AS battery_delta,
+                   coalesce(error_code, '') AS code,
+                   row_number() OVER (PARTITION BY asset_id ORDER BY ts)
+                     - row_number() OVER (PARTITION BY asset_id, coalesce(error_code, '')
+                                          ORDER BY ts) AS run_grp
             FROM telemetry
+        ),
+        t AS (
+            SELECT *, count(*) OVER (PARTITION BY asset_id, code, run_grp) AS run_len FROM s
         )
         SELECT asset_id, kind, date_local,
                avg(motor_current_a) FILTER (WHERE speed_mps > 0)  AS mean_current_running_a,
                max(temperature_c)                                  AS max_temp_c,
                avg(temperature_c) FILTER (WHERE speed_mps > 0)    AS mean_temp_running_c,
-               count(*) FILTER (WHERE error_code = 'CV_SENSOR')    AS sensor_blips,
+               count(*) FILTER (WHERE code = 'CV_SENSOR' AND run_len <= 5) AS sensor_blips,
                -avg(battery_delta) FILTER (WHERE speed_mps > 0)   AS drain_pct_per_moving_min,
                avg(queue_len)                                      AS mean_queue,
                max(queue_len)                                      AS max_queue
@@ -93,7 +104,7 @@ VIEWS: dict[str, str] = {
 
 
 class Store:
-    """Read-only DuckDB connection over one generated dataset folder."""
+    """DuckDB connection over one generated dataset, limited to its five Parquet files."""
 
     def __init__(self, data_dir: Path | str) -> None:
         self.data_dir = Path(data_dir)
@@ -108,10 +119,16 @@ class Store:
             self.con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{path}')")
         for name, sql in VIEWS.items():
             self.con.execute(f"CREATE VIEW {name} AS {sql}")
-        # Once the views exist, lock the connection down: no reading other files,
-        # no installing or loading extensions, no changing settings.
-        data_root = self.data_dir.resolve().as_posix().replace("'", "''")
-        self.con.execute(f"SET allowed_directories = ['{data_root}/']")
+        # Once the views exist, lock the connection down: the five Parquet files are
+        # the only paths it may touch (no other reads, no COPY ... TO anywhere,
+        # including the dataset folder), no extensions, no setting changes.
+        # DDL on the in-memory catalog (DROP VIEW, CREATE TABLE) is still possible,
+        # which is fine because no model-written SQL ever reaches this connection.
+        allowed = ", ".join(
+            "'" + (self.data_dir / f"{n}.parquet").resolve().as_posix().replace("'", "''") + "'"
+            for n in BASE_TABLES
+        )
+        self.con.execute(f"SET allowed_paths = [{allowed}]")
         self.con.execute("SET enable_external_access = false")
         self.con.execute("SET lock_configuration = true")
 

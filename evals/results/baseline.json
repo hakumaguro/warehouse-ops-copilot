@@ -25,6 +25,7 @@
   },
   "mean_tool_calls": 0.83,
   "tool_errors": 3,
+  "tool_drift": 0,
   "stopped": {
    "answered": 30
   },
@@ -33,7 +34,7 @@
   "cache_read_tokens": 0,
   "cost_usd": null,
   "latency_p50_s": 0.01,
-  "latency_p95_s": 0.17
+  "latency_p95_s": 0.45
  },
  "results": [
   {
@@ -56,7 +57,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.084
+   "latency_s": 0.09,
+   "tool_drift": false
   },
   {
    "id": "T02",
@@ -78,7 +80,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.01
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "T03",
@@ -100,7 +103,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.009
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "T04",
@@ -124,7 +128,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.004
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "T05",
@@ -148,7 +153,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.003
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "T06",
@@ -170,7 +176,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.013
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "C01",
@@ -194,7 +201,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.023
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "C02",
@@ -216,7 +224,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.019
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "C03",
@@ -238,7 +247,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.006
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "F01",
@@ -260,7 +270,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.01
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "F02",
@@ -280,7 +291,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "F03",
@@ -304,7 +316,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.024
+   "latency_s": 0.02,
+   "tool_drift": false
   },
   {
    "id": "F04",
@@ -328,7 +341,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.026
+   "latency_s": 0.03,
+   "tool_drift": false
   },
   {
    "id": "F05",
@@ -352,7 +366,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.015
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "F06",
@@ -374,7 +389,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.012
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "F07",
@@ -396,7 +412,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.051
+   "latency_s": 0.02,
+   "tool_drift": false
   },
   {
    "id": "H01",
@@ -420,7 +437,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.1
+   "latency_s": 0.1,
+   "tool_drift": false
   },
   {
    "id": "H02",
@@ -444,7 +462,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.087
+   "latency_s": 0.08,
+   "tool_drift": false
   },
   {
    "id": "H03",
@@ -468,7 +487,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.175
+   "latency_s": 0.19,
+   "tool_drift": false
   },
   {
    "id": "H04",
@@ -481,7 +501,7 @@
    "got": "CV-05",
    "correct": true,
    "right_tool": true,
-   "answer": "sensor_blips by asset (2026-11-05 to 2026-11-05), top: CV-05 = 36 blips.\n- CV-05: 36\n- CV-02: 3\n- CV-03: 1\n- CV-08: 1\n- CV-10: 1\n- CV-11: 1\n- CV-01: 0\n- CV-04: 0\n- CV-06: 0\n- CV-07: 0\nANSWER: CV-05",
+   "answer": "sensor_blips by asset (2026-11-05 to 2026-11-05), top: CV-05 = 14 blips.\n- CV-05: 14\n- CV-02: 3\n- CV-03: 1\n- CV-08: 1\n- CV-10: 1\n- CV-11: 1\n- CV-01: 0\n- CV-04: 0\n- CV-06: 0\n- CV-07: 0\nANSWER: CV-05",
    "tools": [
     "query_metric"
    ],
@@ -492,7 +512,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.107
+   "latency_s": 0.45,
+   "tool_drift": false
   },
   {
    "id": "R01",
@@ -505,7 +526,7 @@
    "got": "CV-02",
    "correct": false,
    "right_tool": true,
-   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.20).\n- CV-02: risk 0.20\n- CV-06: risk 0.07 (photo-eye false stops, change over the last day: 3)\n- ST-04: risk 0.03\n- ST-01: risk 0.03\n- CV-03: risk 0.03\nANSWER: CV-02",
+   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.17).\n- CV-02: risk 0.17\n- CV-06: risk 0.04 (photo-eye false stops, change over the last day: 3)\n- ST-01: risk 0.04\n- ST-04: risk 0.04\n- ST-03: risk 0.04\nANSWER: CV-02",
    "tools": [
     "asset_risk"
    ],
@@ -516,7 +537,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.993
+   "latency_s": 1.25,
+   "tool_drift": false
   },
   {
    "id": "R02",
@@ -529,7 +551,7 @@
    "got": "CV-02",
    "correct": false,
    "right_tool": true,
-   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.20).\n- CV-02: risk 0.20\n- CV-06: risk 0.07 (photo-eye false stops, change over the last day: 3)\n- ST-04: risk 0.03\n- ST-01: risk 0.03\n- CV-03: risk 0.03\nANSWER: CV-02",
+   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.17).\n- CV-02: risk 0.17\n- CV-06: risk 0.04 (photo-eye false stops, change over the last day: 3)\n- ST-01: risk 0.04\n- ST-04: risk 0.04\n- ST-03: risk 0.04\nANSWER: CV-02",
    "tools": [
     "asset_risk"
    ],
@@ -540,7 +562,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.014
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "R03",
@@ -553,7 +576,7 @@
    "got": "CV-02",
    "correct": true,
    "right_tool": true,
-   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.20).\n- CV-02: risk 0.20\n- CV-06: risk 0.07 (photo-eye false stops, change over the last day: 3)\n- ST-04: risk 0.03\n- ST-01: risk 0.03\n- CV-03: risk 0.03\nANSWER: CV-02",
+   "answer": "Highest failure risk as of 2026-12-01 23:59: CV-02 (0.17).\n- CV-02: risk 0.17\n- CV-06: risk 0.04 (photo-eye false stops, change over the last day: 3)\n- ST-01: risk 0.04\n- ST-04: risk 0.04\n- ST-03: risk 0.04\nANSWER: CV-02",
    "tools": [
     "asset_risk"
    ],
@@ -564,7 +587,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.013
+   "latency_s": 0.01,
+   "tool_drift": false
   },
   {
    "id": "P01",
@@ -586,7 +610,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.018
+   "latency_s": 0.02,
+   "tool_drift": false
   },
   {
    "id": "P02",
@@ -608,7 +633,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.111
+   "latency_s": 0.08,
+   "tool_drift": false
   },
   {
    "id": "P03",
@@ -630,7 +656,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "P04",
@@ -652,7 +679,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "O01",
@@ -674,7 +702,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "O02",
@@ -694,7 +723,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   },
   {
    "id": "O03",
@@ -714,7 +744,8 @@
    "output_tokens": 0,
    "cache_read_tokens": 0,
    "cost_usd": null,
-   "latency_s": 0.002
+   "latency_s": 0.0,
+   "tool_drift": false
   }
  ]
 }

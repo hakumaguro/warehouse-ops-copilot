@@ -12,11 +12,11 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from warehouse_copilot.data import Store
 
@@ -25,8 +25,20 @@ class ToolError(Exception):
     """A problem the model can fix by calling the tool differently."""
 
 
+MIN_DATE, MAX_DATE = date(2000, 1, 1), date(2100, 12, 31)
+
+
 class Args(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @field_validator("*")
+    @classmethod
+    def _sane_dates(cls, v: Any) -> Any:
+        # A model can send 0001-01-01; date arithmetic on it would overflow.
+        day = v.date() if isinstance(v, datetime) else v
+        if isinstance(day, date) and not MIN_DATE <= day <= MAX_DATE:
+            raise ValueError(f"date must be between {MIN_DATE} and {MAX_DATE}")
+        return v
 
 
 @dataclass
@@ -97,6 +109,10 @@ class Tool:
             return self.fn(ctx, args)
         except ToolError as e:
             return {"error": str(e)}
+        except Exception as e:
+            # A bug in a tool must not crash the whole run. The model gets a short,
+            # generic message; the type is enough for the trace and the run log.
+            return {"error": f"the tool failed ({type(e).__name__}); try other arguments"}
 
 
 def records(df: pd.DataFrame) -> list[dict[str, Any]]:

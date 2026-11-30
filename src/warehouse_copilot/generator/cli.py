@@ -25,7 +25,9 @@ def main(argv: list[str] | None = None) -> None:
     t2 = time.perf_counter()
 
     print(f"Wrote {args.out}/ (seed {cfg.seed}, {cfg.days} days)")
-    for name, n in manifest["rows"].items():  # type: ignore[union-attr]
+    # write() returns dict[str, object]; "rows" is always a dict of table -> row count.
+    rows: dict[str, int] = manifest["rows"]  # type: ignore[assignment]
+    for name, n in rows.items():
         print(f"  {name:<10} {n:>10,} rows")
     print(f"  generate {t1 - t0:.1f}s, write {t2 - t1:.1f}s")
 

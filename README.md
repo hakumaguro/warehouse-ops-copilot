@@ -8,7 +8,7 @@ on a graded eval set. Everything runs on synthetic data from a seeded simulator 
 Q:  Which conveyor ran hottest yesterday?
 ->  query_metric(metric="max_temp_c", start_date="2026-11-30", end_date="2026-11-30",
                  group_by="asset", kind="conveyor")
-<-  CV-11 33.63, CV-09 33.53, CV-12 33.45, ...
+<-  CV-09 33.44, CV-11 33.38, CV-10 33.33, ...   (°C, the real tool output on seed 42)
 ```
 
 ## Results
@@ -25,9 +25,9 @@ Q:  Which conveyor ran hottest yesterday?
 | | |
 |---|---|
 | Faults with an alert beforehand | 15 of 20 |
-| Median warning before the fault | 20 h |
-| PR-AUC, hourly | 0.51 against a 0.018 base rate |
-| False alerts | 5.6 asset-days per week across 37 assets |
+| Median warning before the fault | 21 h |
+| PR-AUC, hourly | 0.55 against a 0.018 base rate |
+| False alerts | 3.7 asset-days per week across 37 assets |
 
 It catches bearing wear, battery fade and sensor flapping, and misses all station overloads:
 their 2 to 4 hour build-up is too short for a 24-hour label. The model card says why and
@@ -87,8 +87,8 @@ precursor maintenance engineers actually see:
 - **Fixed views and typed tools, no text-to-SQL.** The model picks a metric from a closed list
   and passes dates and filters; nothing it writes is pasted into SQL or a file path. A prompt
   injection cannot read a file or drop a table, and "throughput" means the same query every
-  time. The DuckDB connection is also locked: no file access outside the dataset, no
-  extensions, no setting changes.
+  time. The DuckDB connection is also locked: it can touch only the five dataset files (no
+  other reads, no writes anywhere), no extensions, no setting changes.
 - **A hand-written agent loop.** Small enough to read in one sitting, and it runs Claude,
   OpenAI, a rule baseline and recorded replays through the same code. The adapters are the
   only files that know a provider's wire format.
@@ -97,8 +97,9 @@ precursor maintenance engineers actually see:
   the agent and the answer key wrong together. A test checks that both agree.
 - **A rule baseline as the floor.** It shows what keyword matching gets you (40%), so an LLM's
   score means something.
-- **Record once, replay free.** A recording keeps only the model's turns; on replay the tools
-  run again for real, so the demo works without a key and any tool drift shows up.
+- **Record once, replay free.** A recording keeps the model's turns and the tool results it saw.
+  On replay the tools run again for real and are compared with the recording, so the demo works
+  without a key and a changed tool is flagged instead of quietly going stale.
 - **No pickle.** The model is saved in LightGBM's text format; loading it cannot run code.
 - **Claude settings.** Default model `claude-opus-5-5` (override with `WOC_MODEL`), effort
   `medium`, a cached system prompt, and server-side refusal fallback turned on.
@@ -119,9 +120,9 @@ precursor maintenance engineers actually see:
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
-make setup     # uv sync --all-extras
+make setup     # uv sync --locked --all-extras
 make data      # 30 days of synthetic data, seed 42, in data/generated
-make test      # 127 tests, no network, no API key
+make test      # 145 tests, no network, no API key
 make eval      # score the offline rule baseline
 make app       # Streamlit page; replay and rule-baseline modes need no key
 ```
@@ -140,7 +141,7 @@ With a key, `make eval-claude` runs the eval on Claude and records every turn, a
 
 ```text
 src/warehouse_copilot/
-  domain/      pydantic models for assets, telemetry and events
+  domain.py    pydantic models for assets, telemetry and events
   generator/   seeded simulator, failure modes, Parquet writer
   data/        DuckDB store with fixed, locked-down views
   model/       features, LightGBM training, risk scoring with reasons
@@ -156,7 +157,7 @@ docs/          model card and charts
 
 倉庫の AMR・コンベヤのテレメトリ（合成データ）に対して、稼働状況・故障・設備の状態・対処手順を
 日本語または英語で答える LLM エージェントです。回答は 30 問の評価セットで自動採点し、
-故障リスクは LightGBM モデルで 24 時間前に予測します（テスト月で 20 件中 15 件を平均 20 時間前に検知）。
+故障リスクは LightGBM モデルで 24 時間前に予測します（テスト月で 20 件中 15 件を検知、警告は中央値で 21 時間前）。
 
 ## Data and license
 

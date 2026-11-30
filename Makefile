@@ -2,7 +2,7 @@
 .PHONY: setup data test lint eval eval-claude eval-replay train charts app
 
 setup:
-	uv sync --all-extras
+	uv sync --locked --all-extras
 
 data:
 	uv run woc-generate --days 30 --seed 42

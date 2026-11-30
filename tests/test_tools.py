@@ -134,3 +134,22 @@ def test_bad_input_returns_a_readable_error(env, name, args, expect) -> None:
 def test_bad_json_returns_error(env) -> None:
     ctx, _ = env
     assert "not valid JSON" in TOOLS["list_faults"].run(ctx, "{oops")["error"]
+
+
+def test_out_of_range_dates_are_rejected_not_crashed(env) -> None:
+    ctx, _ = env
+    r = call(ctx, "query_metric", metric="totes", end_date="0001-01-03")
+    assert "date must be between" in r["error"]
+
+
+def test_a_tool_bug_becomes_an_error_not_a_crash(env, monkeypatch) -> None:
+    from dataclasses import replace
+
+    ctx, _ = env
+
+    def boom(_ctx, _args):
+        raise ZeroDivisionError("internal detail")
+
+    broken = replace(TOOLS["list_faults"], fn=boom)
+    r = broken.run(ctx, {})
+    assert r == {"error": "the tool failed (ZeroDivisionError); try other arguments"}

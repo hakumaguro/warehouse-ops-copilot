@@ -92,6 +92,17 @@ class Truth:
     def daily(self, kind: str, d: date) -> pd.DataFrame:
         return self.tel[(self.tel["kind"] == kind) & (self.tel["date"] == d)]
 
+    def blips(self, d: date) -> pd.Series:
+        """Photo-eye blips per conveyor: CV_SENSOR minutes in runs of at most 5 minutes."""
+        cv = self.tel[self.tel["kind"] == "conveyor"].sort_values(["asset_id", "ts"])
+        sensor = cv["error_code"].eq("CV_SENSOR").fillna(False).astype(bool)
+        # A new run starts where the asset or the sensor flag changes.
+        changed = (sensor != sensor.shift()) | (cv["asset_id"] != cv["asset_id"].shift())
+        run = changed.astype(int).cumsum()
+        run_len = run.map(run.value_counts())
+        hit = cv[sensor & (run_len <= 5) & (cv["date"] == d)]
+        return hit.groupby("asset_id").size()
+
     def drain(self, d: date) -> pd.Series:
         amr = self.tel[self.tel["kind"] == "amr"].sort_values(["asset_id", "ts"])
         amr = amr.assign(delta=amr.groupby("asset_id")["battery_pct"].diff())
@@ -374,7 +385,7 @@ def build(data_dir: Path | str) -> dict[str, Any]:
             break
     for _, r in lab[lab["failure_mode"] == "sensor_flap"].iterrows():
         d = r["date"] - timedelta(days=1)
-        blips = t.daily("conveyor", d).query("error_code == 'CV_SENSOR'").groupby("asset_id").size()
+        blips = t.blips(d)
         if d in days and (a := _top(blips, margin=2)):
             add(
                 _q(

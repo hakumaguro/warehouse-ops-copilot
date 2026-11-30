@@ -34,12 +34,13 @@ class AgentResult:
     answer: str
     provider: str
     model: str
-    stopped: str  # answered | max_steps | refusal
+    stopped: str  # answered | max_steps | max_tokens | refusal
     turns: list[Turn] = field(default_factory=list)
     trace: list[dict[str, Any]] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     cost_usd: float | None = None
     latency_s: float = 0.0
+    tool_drift: bool = False  # replay only: a tool returned something other than recorded
 
     @property
     def tool_calls(self) -> list[dict[str, Any]]:
@@ -51,6 +52,14 @@ def tool_specs() -> list[dict[str, Any]]:
         {"name": t.name, "description": t.description, "schema": t.json_schema()}
         for t in TOOLS.values()
     ]
+
+
+def result_content(out: dict[str, Any]) -> str:
+    """The exact text a tool result goes back to the model as (and is recorded as)."""
+    content = json.dumps(out, ensure_ascii=False, default=str)
+    if len(content) > MAX_RESULT_CHARS:
+        content = content[:MAX_RESULT_CHARS] + " ... [truncated; narrow the query]"
+    return content
 
 
 def _run_tool(ctx: ToolContext, name: str, arguments: Any) -> dict[str, Any]:
@@ -90,15 +99,16 @@ def run(
         )
         if not turn.calls:
             result.answer = turn.text
-            result.stopped = "refusal" if turn.stop_reason == "refusal" else "answered"
+            # A reply cut off by the token limit is not an answer, even if it has text.
+            result.stopped = (
+                turn.stop_reason if turn.stop_reason in ("refusal", "max_tokens") else "answered"
+            )
             break
         results = []
         for call in turn.calls:
             t0 = time.perf_counter()
             out = _run_tool(ctx, call.name, call.arguments)
-            content = json.dumps(out, ensure_ascii=False, default=str)
-            if len(content) > MAX_RESULT_CHARS:
-                content = content[:MAX_RESULT_CHARS] + " ... [truncated; narrow the query]"
+            content = result_content(out)
             result.trace.append(
                 {
                     "kind": "tool",
@@ -114,6 +124,7 @@ def run(
         session.add_results(results)
     else:
         result.answer = f"I stopped after {max_steps} steps without reaching an answer."
+    result.tool_drift = bool(getattr(session, "drift", False))
     result.cost_usd = cost_usd(result.model, result.usage)
     result.latency_s = round(time.perf_counter() - t_start, 3)
     return result

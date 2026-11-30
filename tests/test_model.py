@@ -109,3 +109,25 @@ def test_scores_come_with_reasons_for_a_worn_bearing(ds) -> None:
     top = ranked.iloc[0]
     assert top["asset_id"] == jam.asset_id
     assert any("temperature" in r or "current" in r for r in top["reasons"])
+
+
+def test_code_runs_split_blips_from_outages() -> None:
+    from warehouse_copilot.model.features import code_runs
+
+    codes = [None, "CV_SENSOR", None, *["CV_SENSOR"] * 30, None, "CV_JAM", "CV_SENSOR"]
+    tel = pd.DataFrame({"asset_id": ["CV-01"] * (len(codes) - 1) + ["CV-02"], "error_code": codes})
+    blip, down = code_runs(tel)
+    assert blip.tolist() == [False, True, False, *[False] * 30, False, False, True]
+    assert down.tolist() == [False, False, False, *[True] * 30, False, True, False]
+
+
+def test_fault_outages_do_not_feed_the_blip_features(ds) -> None:
+    """Blanking every outage minute's code must leave the blip features unchanged."""
+    from warehouse_copilot.model.features import code_runs
+
+    tel = ds.telemetry
+    _, down = code_runs(tel)
+    blanked = tel.assign(error_code=tel["error_code"].where(~down))
+    cols = ["blips_6h", "blips_24h", "blips_trend"]
+    a, b = build_features(tel)[cols], build_features(blanked)[cols]
+    pd.testing.assert_frame_equal(a, b)

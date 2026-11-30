@@ -1,8 +1,10 @@
 """Record real runs once, replay them without an API key.
 
-A recording keeps only the model's turns. On replay the tools run again for
-real against the same seeded dataset, so the trace shows live tool output and
-any drift in the tools shows up as a mismatch, not as silently stale numbers.
+A recording keeps the model's turns and the tool results it saw. On replay the
+model's turns are played back, the tools run again for real against the same
+seeded dataset, and each live result is compared with the recorded one. If a
+tool now returns something different, the run is flagged (`tool_drift`), so a
+changed tool shows up instead of a recorded answer quietly no longer matching.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from warehouse_copilot.agent.loop import result_content
 from warehouse_copilot.agent.types import ToolResult, Turn
 
 
@@ -22,14 +25,17 @@ def save(path: Path, result: Any) -> None:
         "provider": result.provider,
         "model": result.model,
         "turns": [t.to_dict() for t in result.turns],
+        "tool_results": [result_content(c["result"]) for c in result.tool_calls],
     }
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 class ReplaySession:
-    def __init__(self, turns: list[Turn]) -> None:
+    def __init__(self, turns: list[Turn], tool_results: list[str] | None = None) -> None:
         self.turns = list(turns)
+        self.expected = list(tool_results) if tool_results is not None else None
+        self.drift = False
 
     def next(self) -> Turn:
         if not self.turns:
@@ -37,7 +43,11 @@ class ReplaySession:
         return self.turns.pop(0)
 
     def add_results(self, results: list[ToolResult]) -> None:
-        pass
+        if self.expected is None:  # an older recording without tool results
+            return
+        for r in results:
+            if not self.expected or self.expected.pop(0) != r.content:
+                self.drift = True
 
 
 class ReplayClient:
@@ -62,4 +72,4 @@ class ReplayClient:
             raise KeyError(f"no recording for this question in {self.path.name}")
         row = self.runs[question]
         self.model = row["model"]
-        return ReplaySession([Turn.from_dict(t) for t in row["turns"]])
+        return ReplaySession([Turn.from_dict(t) for t in row["turns"]], row.get("tool_results"))

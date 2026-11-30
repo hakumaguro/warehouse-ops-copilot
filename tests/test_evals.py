@@ -50,6 +50,27 @@ def test_entities_match_whole_tokens() -> None:
     assert not score(q("entity", ["2"]), "ANSWER: 12", [])["correct"]
     assert not score(q("entity", ["CV-1"]), "ANSWER: CV-10", [])["correct"]
     assert score(q("entity", ["cv-05"]), "ANSWER: CV-05", [])["correct"]
+    assert score(q("entity", ["2"]), "ANSWER: 2番ライン", [])["correct"]
+
+
+@pytest.mark.parametrize(
+    ("expected", "answer"),
+    [
+        (["CV-09"], "ANSWER: CV-09, CV-10, CV-11, CV-12"),  # listing every candidate
+        (["CV-09"], "ANSWER: CV-09 or AMR-02"),
+        (["2"], "ANSWER: 2.5"),
+        (["2"], "ANSWER: line 1 (line 2 was second)"),
+        (["AMR_BATT_LOW"], "ANSWER: AMR_BATT_LOW and CV_JAM"),
+        (["better"], "ANSWER: better, then worse"),
+    ],
+)
+def test_entities_must_name_one_thing(expected, answer) -> None:
+    assert not score(q("entity", expected), answer, [])["correct"]
+
+
+def test_numbers_ignore_digits_inside_ids() -> None:
+    assert score(q("number", 5), "ANSWER: CV-02 down 5 times", [])["correct"]
+    assert score(q("number", -2), "ANSWER: -2 totes", [])["correct"]
 
 
 def test_unknown_and_contains() -> None:
@@ -57,6 +78,8 @@ def test_unknown_and_contains() -> None:
     assert score(unknown, "The data starts in November.\nANSWER: unknown", [])["correct"]
     assert score(unknown, "I can't do that.", [])["correct"]
     assert not score(unknown, "It was busy.\nANSWER: 1200", [])["correct"]
+    assert not score(unknown, "ANSWER: none before 2026-11-02, 1200 after", [])["correct"]
+    assert not score(unknown, "ANSWER: Ghana", [])["correct"]
     assert score(q("contains", ["isolator"]), "Lock out the motor Isolator.", [])["correct"]
 
 

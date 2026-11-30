@@ -21,6 +21,9 @@ from warehouse_copilot.model.features import FEATURE_NAMES, FEATURES
 
 ARTIFACTS = Path(__file__).parent / "artifacts"
 
+# Context features: they shift a score but are not something a technician can check.
+NOT_REASONS = {"kind_code", "since_down_h"}
+
 UNITS = {
     "d_current_6h": "A",
     "d_current_24h": "A",
@@ -49,7 +52,7 @@ class RiskModel:
                 _describe(FEATURE_NAMES[j], X.iloc[i, j])
                 for j in order[:top_reasons]
                 if contrib[i, j] > 0.05
-                and FEATURE_NAMES[j] != "kind_code"
+                and FEATURE_NAMES[j] not in NOT_REASONS
                 and not pd.isna(X.iloc[i, j])  # a missing value is not a reason
             ]
             reasons.append(picked)

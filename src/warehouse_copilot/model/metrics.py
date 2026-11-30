@@ -38,7 +38,7 @@ def alert_report(
     for row in labels.itertuples():
         window = alerts[
             (alerts["asset_id"] == row.asset_id)
-            & (alerts["hour"] + pd.Timedelta(hours=1) <= row.fault_ts)
+            & (alerts["hour"] + pd.Timedelta(hours=1) < row.fault_ts)
             & (alerts["hour"] >= row.fault_ts - pd.Timedelta(hours=horizon_h + 1))
         ]
         lead = (

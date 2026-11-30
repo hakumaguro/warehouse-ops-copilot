@@ -49,10 +49,12 @@ def main(argv: list[str] | None = None) -> None:
         check_dataset(golden, args.data)
     except (ValueError, FileNotFoundError) as e:
         sys.exit(f"error: {e}")
+    if args.only and (unknown := set(args.only) - {q["id"] for q in golden["questions"]}):
+        sys.exit(f"error: unknown question ids: {', '.join(sorted(unknown))}")
     ctx = ToolContext(Store(args.data))
     try:
         client = make_client(args.provider, ctx, args.replay_file)
-    except (ValueError, ImportError) as e:
+    except Exception as e:  # missing key, missing extra, bad model name
         sys.exit(f"error: {e}")
     report = run_eval(
         golden,

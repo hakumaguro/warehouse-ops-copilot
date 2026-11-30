@@ -17,9 +17,13 @@ with answers computed from the generator's ground truth. `golden.json` is built 
 ## How answers are scored
 
 - In eval mode the system prompt asks the agent to end with `ANSWER: <value>`.
-  Only that line is scored, so a right number in a wrong sentence still fails.
-- Numbers match within a stated tolerance (exact for counts, ±0.02 for averages).
-  Names match as whole tokens: `2` matches `Line 2` but not `12`.
+  For numbers, names and out-of-scope questions only that line is scored, so a right
+  number in a wrong sentence still fails. Procedure questions check the whole reply for a
+  key term (for example "isolator"), because there the text is the answer.
+- Numbers match within a tolerance stored with each question: exact for counts, ±0.02 for
+  most averages, ±0.2 for C02, whose value is in the tens of minutes.
+- Names must be the one thing asked for: `CV-09` passes, `CV-09, CV-10, CV-11` does not,
+  even though the right one is in the list. `2` matches `Line 2` but not `12` or `2.5`.
 - Out-of-scope questions pass when the agent says it can't answer and gives no number.
 - `right_tool` is scored separately: a correct answer from a tool that cannot answer the
   question is a lucky guess.

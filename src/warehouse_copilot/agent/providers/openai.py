@@ -66,12 +66,19 @@ class OpenAISession:
             output_tokens=u.completion_tokens or 0,
             cache_read_tokens=cached,
         )
+        # Map OpenAI's reasons onto the loop's vocabulary (Anthropic's names).
+        refusal = getattr(msg, "refusal", None)
+        reason = choice.finish_reason or ""
+        if refusal or reason == "content_filter":
+            reason = "refusal"
+        elif reason == "length":
+            reason = "max_tokens"
         return Turn(
-            (msg.content or "").strip(),
+            (msg.content or refusal or "").strip(),
             calls,
             usage,
             resp.model,
-            choice.finish_reason or "",
+            reason,
             round(latency, 3),
         )
 

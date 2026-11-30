@@ -17,6 +17,9 @@ from warehouse_copilot.agent.providers.replay import save
 from warehouse_copilot.data import Store
 from warehouse_copilot.tools import ToolContext
 
+# The Claude recording if one was made, else the rule-baseline one shipped in the repo.
+REPLAY_DEFAULTS = (Path("recordings/demo.jsonl"), Path("recordings/demo_baseline.jsonl"))
+
 
 def _print(result, show_trace: bool) -> None:
     if show_trace:
@@ -26,6 +29,8 @@ def _print(result, show_trace: bool) -> None:
                 args = json.dumps(e["arguments"], ensure_ascii=False)
                 print(f"  -> {e['name']}({args}) {status} {e['latency_s'] * 1000:.0f} ms")
     print(result.answer)
+    if result.tool_drift:
+        print("[warning: a tool returned something other than the recording; re-record it]")
     u = result.usage
     cost = "n/a" if result.cost_usd is None else f"${result.cost_usd:.4f}"
     print(
@@ -40,16 +45,19 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("question", nargs="*")
     p.add_argument("--provider", choices=PROVIDERS, default="claude")
     p.add_argument("--data", type=Path, default=Path("data/generated"))
-    p.add_argument("--replay-file", type=Path, default=Path("recordings/demo.jsonl"))
+    p.add_argument("--replay-file", type=Path, help="default: recordings/demo.jsonl if it exists")
     p.add_argument("--record", type=Path, help="append each run to this JSONL recording")
     p.add_argument("--max-steps", type=int, default=8)
     p.add_argument("--trace", action="store_true", help="show tool calls")
     args = p.parse_args(argv)
 
     ctx = ToolContext(Store(args.data))
+    replay_file = args.replay_file or next(
+        (f for f in REPLAY_DEFAULTS if f.exists()), REPLAY_DEFAULTS[0]
+    )
     try:
-        client = make_client(args.provider, ctx, args.replay_file)
-    except (ValueError, ImportError) as e:
+        client = make_client(args.provider, ctx, replay_file)
+    except Exception as e:  # missing key, missing extra, bad model name: one line, no traceback
         sys.exit(f"error: {e}")
 
     def ask(q: str) -> None:
@@ -57,6 +65,9 @@ def main(argv: list[str] | None = None) -> None:
             result = run(q, client, ctx, max_steps=args.max_steps)
         except KeyError as e:
             print(f"error: {e.args[0]}")
+            return
+        except Exception as e:  # API errors: report and keep the REPL alive
+            print(f"error: {type(e).__name__}: {e}")
             return
         _print(result, args.trace)
         if args.record:

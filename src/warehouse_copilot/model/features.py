@@ -8,8 +8,13 @@ daily load curve, so a busy afternoon looks like a sick motor. Subtracting the
 median of the same kind of asset for the same hour removes the load curve and
 leaves what is specific to this asset (`d_` features below).
 
-Error codes and fault windows are deliberately not features. A fault code is
-the outcome we are predicting; using it would be label leakage.
+Fault codes and fault windows are not features: a fault is the outcome we are
+predicting, so using it would be label leakage. Two things are read from the
+error-code column, and neither tells the model a fault happened:
+- photo-eye blips, the one-minute false stops a sensor raises. Only short runs
+  count (see BLIP_MAX_RUN); the long CV_SENSOR run of a real outage does not.
+- how long ago the asset was last down. After a repair the rolling windows still
+  hold the pre-fault signal for a day, and this lets the model discount it.
 """
 
 from __future__ import annotations
@@ -18,6 +23,8 @@ import numpy as np
 import pandas as pd
 
 KIND_CODE = {"amr": 0, "conveyor": 1, "station": 2}
+BLIP_MAX_RUN = 5  # minutes; a CV_SENSOR run longer than this is an outage, not a blip
+SINCE_DOWN_CAP_H = 72
 
 # name -> plain-English description, used by the agent to explain a score
 FEATURES: dict[str, str] = {
@@ -35,8 +42,25 @@ FEATURES: dict[str, str] = {
     "d_drain_72h": "battery drain per moving minute vs fleet, last 72 h",
     "d_queue_3h": "station queue vs other stations, last 3 h",
     "queue_max_3h": "longest station queue, last 3 h",
+    "since_down_h": f"hours since the asset was last down (capped at {SINCE_DOWN_CAP_H})",
 }
 FEATURE_NAMES = list(FEATURES)
+
+
+def code_runs(telemetry: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Per row: is it a photo-eye blip, and is the asset down (any other error minute)?
+
+    Telemetry must be sorted by asset, then time. A run is consecutive minutes of
+    one asset with the same error code.
+    """
+    code = telemetry["error_code"].astype(object).fillna("").to_numpy()
+    asset = telemetry["asset_id"].astype(object).to_numpy()
+    new_run = np.r_[True, (code[1:] != code[:-1]) | (asset[1:] != asset[:-1])]
+    run_id = np.cumsum(new_run)
+    run_len = np.bincount(run_id)[run_id]
+    has_code = code != ""
+    blip = (code == "CV_SENSOR") & (run_len <= BLIP_MAX_RUN)
+    return blip, has_code & ~blip
 
 
 def _hourly(telemetry: pd.DataFrame) -> pd.DataFrame:
@@ -58,7 +82,9 @@ def _hourly(telemetry: pd.DataFrame) -> pd.DataFrame:
     tel["cur_run"] = tel["motor_current_a"].where(running)
     tel["temp_run"] = tel["temperature_c"].where(running)
     tel["run"] = running.astype("int16")
-    tel["blip"] = (tel["error_code"] == "CV_SENSOR").fillna(False).astype("int16")
+    blip, down = code_runs(tel)
+    tel["blip"] = blip.astype("int16")
+    tel["down"] = down.astype("int16")
     # Battery change per minute, only while moving. Telemetry is asset-major and
     # time-sorted, so a groupby diff is the per-minute delta.
     drain = -tel.groupby("asset_id", sort=False)["battery_pct"].diff()
@@ -71,6 +97,7 @@ def _hourly(telemetry: pd.DataFrame) -> pd.DataFrame:
             temp_run=("temp_run", "mean"),
             run_min=("run", "sum"),
             blips=("blip", "sum"),
+            down_min=("down", "sum"),
             drain_run=("drain_run", "mean"),
             queue_mean=("queue", "mean"),
             queue_max=("queue", "max"),
@@ -109,6 +136,11 @@ def build_features(telemetry: pd.DataFrame) -> pd.DataFrame:
             "queue_max_3h": roll("queue_max", 3, "max"),
         }
     )
+    # Hours since the end of the last hour with downtime; "never" and "long ago"
+    # both read as the cap, so the feature only says "recently repaired".
+    last_down = h["hour"].where(h["down_min"] > 0).groupby(h["asset_id"], sort=False).ffill()
+    since = (h["hour"] - last_down).dt.total_seconds() / 3600
+    out["since_down_h"] = since.fillna(SINCE_DOWN_CAP_H).clip(upper=SINCE_DOWN_CAP_H)
     prev = out.groupby("asset_id", sort=False)
     out["d_temp_trend"] = out["d_temp_24h"] - prev["d_temp_24h"].shift(24)
     out["blips_trend"] = out["blips_24h"] - prev["blips_24h"].shift(24)
