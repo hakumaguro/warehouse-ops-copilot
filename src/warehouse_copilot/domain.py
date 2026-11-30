@@ -126,7 +126,7 @@ class Station(_Frozen):
     kind: Literal[AssetKind.STATION] = AssetKind.STATION
     asset_id: str = Field(pattern=ID_PATTERNS["station"].pattern)
     queue_capacity: int = Field(default=6, ge=1)
-    target_picks_per_hour: int = Field(default=300, ge=1)
+    target_totes_per_hour: int = Field(default=40, ge=1)
 
 
 # A discriminated union: pydantic reads `kind` and builds the right class,
