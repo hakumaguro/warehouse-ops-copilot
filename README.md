@@ -3,7 +3,7 @@
 An LLM agent that answers warehouse operations questions from AMR and conveyor telemetry,
 measured on a graded eval set.
 
-> Work in progress (day 1 of 14). The full README with demo, results and architecture lands on day 12.
+> Work in progress (day 2 of 14). The full README with demo, results and architecture lands on day 12.
 
 ## What it will be
 
@@ -26,7 +26,13 @@ uv sync                 # create .venv and install locked dependencies
 uv run pytest           # tests
 uv run ruff check .     # lint
 uv run ruff format .    # format
+
+uv run woc-generate --days 30 --seed 42   # writes data/generated/*.parquet in a few seconds
 ```
+
+The generator writes `assets`, `telemetry` (one row per asset per minute), `events`
+(task start and end), `tasks` and a `manifest.json` holding the exact config and seed,
+so any dataset can be regenerated bit for bit.
 
 ## Data
 
