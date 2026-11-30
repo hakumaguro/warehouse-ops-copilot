@@ -5,6 +5,7 @@ description = "An LLM agent that answers warehouse operations questions from syn
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=2.0.1",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
@@ -16,6 +17,7 @@ woc-generate = "warehouse_copilot.generator.cli:main"
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.11.2",
     "pytest>=8.3",
     "ruff>=0.8",
 ]
