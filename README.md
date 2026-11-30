@@ -1,40 +1,165 @@
 # Warehouse Ops Copilot
 
-An LLM agent that answers warehouse operations questions from AMR and conveyor telemetry,
-measured on a graded eval set.
+An LLM agent that answers warehouse operations questions (throughput, faults, asset health,
+what to do about a fault) from AMR and conveyor telemetry, in English or Japanese, measured
+on a graded eval set. Everything runs on synthetic data from a seeded simulator in this repo.
 
-> Work in progress (day 2 of 14). The full README with demo, results and architecture lands on day 12.
+```text
+Q:  Which conveyor ran hottest yesterday?
+->  query_metric(metric="max_temp_c", start_date="2026-11-30", end_date="2026-11-30",
+                 group_by="asset", kind="conveyor")
+<-  CV-11 33.63, CV-09 33.53, CV-12 33.45, ...
+```
 
-## What it will be
+## Results
 
-1. **Generator**: a seeded simulator for a small goods-to-person warehouse
-   (20 AMRs, 12 conveyor segments, 5 pick stations, 30 days of 1-minute telemetry and an event log),
-   with injected failure modes that have realistic precursors.
-2. **Data**: Parquet files queried through fixed DuckDB views.
-3. **Model**: a per-asset "fault in the next 24 h" classifier.
-4. **Agent**: a hand-written tool-calling loop over five typed, read-only tools.
-5. **Evals**: golden questions computed from the ground truth, scored automatically.
-6. **App**: a Streamlit page with chat, a fleet risk table and a tool-call panel, plus a replay
-   mode that runs without an API key.
+**Agent, on 30 golden questions** ([how they are built and scored](evals/README.md)):
+
+| agent | correct | right tool | cost per question | p50 latency |
+|---|---|---|---|---|
+| Offline rule baseline (keyword rules, not an LLM) | 40.0% | 83.3% | $0 | 0.01 s |
+| Claude agent | *run `make eval-claude`* | | | |
+
+**Failure-risk model, on a held-out month** ([model card](docs/model_card.md)):
+
+| | |
+|---|---|
+| Faults with an alert beforehand | 15 of 20 |
+| Median warning before the fault | 20 h |
+| PR-AUC, hourly | 0.51 against a 0.018 base rate |
+| False alerts | 5.6 asset-days per week across 37 assets |
+
+It catches bearing wear, battery fade and sensor flapping, and misses all station overloads:
+their 2 to 4 hour build-up is too short for a 24-hour label. The model card says why and
+what the fix would be.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    G[Generator<br/>seeded simulator] -->|Parquet| D[(DuckDB<br/>fixed views)]
+    G -->|ground truth| E[Eval set<br/>30 questions]
+    D --> F[Features] --> M[LightGBM<br/>risk model]
+    subgraph Tools [Five typed, read-only tools]
+        T1[query_metric]
+        T2[compare_periods]
+        T3[list_faults]
+        T4[asset_risk]
+        T5[get_procedure]
+    end
+    D --> T1 & T2 & T3
+    M --> T4
+    S[Procedures<br/>EN / JA] --> T5
+    L[Agent loop] <-->|validated calls| Tools
+    L <--> P{Provider}
+    P --- C[Claude]
+    P --- O[OpenAI]
+    P --- B[Rule baseline]
+    P --- R[Replay]
+    UI[Streamlit app] --> L
+    E -->|score| L
+```
+
+One loop drives every provider: the model asks for tools, arguments are validated by pydantic
+before anything runs, bad calls go back to the model as readable errors, a step limit stops
+runaway loops, and every step is traced with tokens, cost and latency.
+
+## The data
+
+A goods-to-person warehouse: 20 AMRs, 3 conveyor lines of 4 segments, 5 pick stations,
+30 days of one-minute telemetry (1.6 M rows) and an event log, generated in about 2 seconds.
+Demand follows a working day and week. Four failure modes are injected, each with the kind of
+precursor maintenance engineers actually see:
+
+| failure | fault code | what you can see beforehand | lead |
+|---|---|---|---|
+| bearing wear | CV_JAM | motor current and temperature creep up | 36-72 h |
+| battery fade | AMR_BATT_LOW | the AMR drains faster per moving minute | 7-12 days |
+| sensor flapping | CV_SENSOR | one-minute false stops, more and more | 24-48 h |
+| station overload | ST_CONGESTION | pick time rises, the queue builds | 2-4 h |
+
+![Throughput by hour](docs/img/throughput.png)
+![Downtime by fault code](docs/img/fault_pareto.png)
+![Temperature and current before a jam](docs/img/drift_before_jam.png)
+
+## Design decisions
+
+- **Fixed views and typed tools, no text-to-SQL.** The model picks a metric from a closed list
+  and passes dates and filters; nothing it writes is pasted into SQL or a file path. A prompt
+  injection cannot read a file or drop a table, and "throughput" means the same query every
+  time. The DuckDB connection is also locked: no file access outside the dataset, no
+  extensions, no setting changes.
+- **A hand-written agent loop.** Small enough to read in one sitting, and it runs Claude,
+  OpenAI, a rule baseline and recorded replays through the same code. The adapters are the
+  only files that know a provider's wire format.
+- **Answers from an independent implementation.** The eval's expected answers come from plain
+  pandas over the raw files, not from the SQL the tools use, so a bug in a view cannot make
+  the agent and the answer key wrong together. A test checks that both agree.
+- **A rule baseline as the floor.** It shows what keyword matching gets you (40%), so an LLM's
+  score means something.
+- **Record once, replay free.** A recording keeps only the model's turns; on replay the tools
+  run again for real, so the demo works without a key and any tool drift shows up.
+- **No pickle.** The model is saved in LightGBM's text format; loading it cannot run code.
+- **Claude settings.** Default model `claude-opus-5-5` (override with `WOC_MODEL`), effort
+  `medium`, a cached system prompt, and server-side refusal fallback turned on.
+
+## What production would add
+
+- Auth and per-user rate limits in front of the agent, and a spend cap per day.
+- The run log (`logs/runs.jsonl`: tokens, cost, latency, tool errors per run) shipped to the
+  site's observability stack, with alerts on cost and error rate.
+- The eval in CI on every prompt or tool change, with a recorded baseline to diff against.
+- Real data: a time-based test split, drift monitoring on the features, labels from work
+  orders, and the alert threshold set with the maintenance team.
+- A short-horizon queue rule for station overload, next to the 24-hour model.
+- Write actions (open a work order, pause an asset) only behind a human confirmation.
 
 ## Run it
 
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync                 # create .venv and install locked dependencies
-uv run pytest           # tests
-uv run ruff check .     # lint
-uv run ruff format .    # format
-
-uv run woc-generate --days 30 --seed 42   # writes data/generated/*.parquet in a few seconds
+make setup     # uv sync --all-extras
+make data      # 30 days of synthetic data, seed 42, in data/generated
+make test      # 127 tests, no network, no API key
+make eval      # score the offline rule baseline
+make app       # Streamlit page; replay and rule-baseline modes need no key
 ```
 
-The generator writes `assets`, `telemetry` (one row per asset per minute), `events`
-(task start and end), `tasks` and a `manifest.json` holding the exact config and seed,
-so any dataset can be regenerated bit for bit.
+Ask from the terminal:
 
-## Data
+```bash
+uv run woc-chat --provider baseline --trace "List faults since 2026-11-25"
+ANTHROPIC_API_KEY=... uv run woc-chat --trace "Which AMR should I swap the battery on first?"
+```
 
-All data in this repository is synthetic, produced by the generator in this repo.
-None of it comes from any employer, customer or real site.
+With a key, `make eval-claude` runs the eval on Claude and records every turn, and
+`make eval-replay` re-scores that recording later for free.
+
+## Layout
+
+```text
+src/warehouse_copilot/
+  domain/      pydantic models for assets, telemetry and events
+  generator/   seeded simulator, failure modes, Parquet writer
+  data/        DuckDB store with fixed, locked-down views
+  model/       features, LightGBM training, risk scoring with reasons
+  tools/       the five agent tools and the procedure documents
+  agent/       loop, providers (Claude, OpenAI, baseline, replay), CLI, run log
+  evals/       golden-set builder, scorer, runner
+  app/         Streamlit page
+evals/         golden.json and results
+docs/          model card and charts
+```
+
+## 日本語の概要
+
+倉庫の AMR・コンベヤのテレメトリ（合成データ）に対して、稼働状況・故障・設備の状態・対処手順を
+日本語または英語で答える LLM エージェントです。回答は 30 問の評価セットで自動採点し、
+故障リスクは LightGBM モデルで 24 時間前に予測します（テスト月で 20 件中 15 件を平均 20 時間前に検知）。
+
+## Data and license
+
+All data in this repository is synthetic, produced by the generator in this repo. None of it
+comes from any employer, customer or real site, and the fault procedures are made-up examples.
+MIT licensed; see [LICENSE](LICENSE).
