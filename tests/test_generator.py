@@ -59,7 +59,10 @@ def test_fields_only_present_for_their_asset_kind(ds) -> None:
     assert by_kind["conveyor"]["battery_pct"].isna().all()
     assert by_kind["station"]["queue_len"].notna().all()
     assert by_kind["amr"]["queue_len"].isna().all()
-    assert tel["error_code"].isna().all()  # no faults until failure modes land
+    # 3 days is too short for any incident: only background photo-eye blips on conveyors
+    codes = tel.dropna(subset=["error_code"])
+    assert set(codes["error_code"]) <= {"CV_SENSOR"}
+    assert (codes["kind"] == "conveyor").all()
 
 
 def test_rows_satisfy_the_domain_contract(ds) -> None:
@@ -161,6 +164,7 @@ def test_cli_writes_files_and_manifest(tmp_path, capsys) -> None:
         "telemetry.parquet",
         "events.parquet",
         "tasks.parquet",
+        "labels.parquet",
         "manifest.json",
     }
     manifest = json.loads((tmp_path / "manifest.json").read_text())

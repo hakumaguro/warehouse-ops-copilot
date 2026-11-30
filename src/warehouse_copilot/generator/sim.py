@@ -5,6 +5,7 @@ in one state per minute:
 
     IDLE -> TO_PICKUP -> TO_STATION -> QUEUED -> SERVING -> IDLE
       \\-> CHARGING -> IDLE
+      \\-> FAULT -> IDLE          (battery fade)
 
 A task is "bring a tote from a conveyor line to a pick station". Stations serve
 one AMR at a time, so at peak hours a queue forms on its own, without being
@@ -26,6 +27,7 @@ import numpy as np
 
 from warehouse_copilot.generator.config import GeneratorConfig
 from warehouse_copilot.generator.demand import is_operating, task_rate_per_minute
+from warehouse_copilot.generator.failures import FailureMode, Incident, ramp
 from warehouse_copilot.generator.layout import travel_minutes
 
 
@@ -36,6 +38,7 @@ class AmrState(IntEnum):
     QUEUED = 3
     SERVING = 4
     CHARGING = 5
+    FAULT = 6
 
 
 MOVING_STATES = (AmrState.TO_PICKUP, AmrState.TO_STATION)
@@ -48,6 +51,7 @@ BATTERY_DELTA: dict[AmrState, float] = {
     AmrState.QUEUED: -0.05,
     AmrState.SERVING: -0.05,
     AmrState.CHARGING: +1.20,
+    AmrState.FAULT: 0.0,
 }
 
 
@@ -69,7 +73,10 @@ class SimResult:
     amr_battery: np.ndarray  # (minutes, amrs) float32, true value before sensor noise
     amr_line: np.ndarray  # (minutes, amrs) int8, line of the current task or -1
     station_queue: np.ndarray  # (minutes, stations) int16, queued + being served
+    line_down: np.ndarray  # (minutes, lines) bool
+    station_down: np.ndarray  # (minutes, stations) bool
     tasks: list[Task] = field(default_factory=list)
+    incidents: list[Incident] = field(default_factory=list)
 
 
 def _travel(rng: np.random.Generator, mean: float) -> int:
@@ -78,8 +85,40 @@ def _travel(rng: np.random.Generator, mean: float) -> int:
     return max(1, round(rng.gamma(shape=8.0, scale=mean / 8.0)))
 
 
-def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
+def _outage_arrays(
+    cfg: GeneratorConfig, incidents: list[Incident]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Precompute everything about failures that does not depend on AMR behaviour."""
+    n_t = cfg.n_minutes
+    line_down = np.zeros((n_t, cfg.n_lines), dtype=bool)
+    station_down = np.zeros((n_t, cfg.n_stations), dtype=bool)
+    station_extra = np.zeros((n_t, cfg.n_stations), dtype=np.int8)
+    for inc in incidents:
+        if inc.mode is FailureMode.BATTERY_FADE:
+            continue  # depends on what the AMR is doing; handled in the loop
+        inc.fault_min = inc.planned_fault_min
+        inc.repair_min = min(inc.fault_min + inc.repair_minutes, n_t)
+        window = slice(inc.fault_min, inc.repair_min)
+        if inc.mode is FailureMode.STATION_OVERLOAD:
+            station_down[window, inc.asset_index] = True
+            # Pick time creeps up by as much as 2-3 minutes per tote before the stop.
+            extra = np.round(ramp(n_t, inc) * 3 * inc.severity).astype(np.int8)
+            station_extra[:, inc.asset_index] = np.maximum(station_extra[:, inc.asset_index], extra)
+        else:  # a jammed or blocked segment stops its whole line
+            line_down[window, inc.asset_index // cfg.segments_per_line] = True
+    return line_down, station_down, station_extra
+
+
+def simulate(
+    cfg: GeneratorConfig, rng: np.random.Generator, incidents: list[Incident] | None = None
+) -> SimResult:
     n_t, n_a, n_s = cfg.n_minutes, cfg.n_amrs, cfg.n_stations
+    incidents = incidents or []
+    line_down, station_down, station_extra = _outage_arrays(cfg, incidents)
+    battery_incident: dict[int, Incident] = {
+        inc.asset_index: inc for inc in incidents if inc.mode is FailureMode.BATTERY_FADE
+    }
+    fault_until = [-1] * n_a
     rate = task_rate_per_minute(cfg, rng)
     operating = is_operating(cfg)
     to_pickup_mean, to_station_mean = travel_minutes(cfg)
@@ -133,6 +172,22 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
                     station_queue[task.station].append(a)
             elif s is AmrState.CHARGING and battery[a] >= cfg.battery_full_pct:
                 state[a] = AmrState.IDLE
+            elif s is AmrState.FAULT and t >= fault_until[a]:
+                state[a] = AmrState.IDLE
+                battery[a] = 95.0  # battery pack swapped
+
+        # 2b. A fading battery trips its fault at the planned time, but only once the
+        #     AMR is off-task: the fleet manager pulls it after it drops its tote.
+        for a, inc in battery_incident.items():
+            if (
+                inc.fault_min < 0
+                and t >= inc.planned_fault_min
+                and state[a] in (AmrState.IDLE, AmrState.CHARGING)
+            ):
+                inc.fault_min = t
+                inc.repair_min = min(t + inc.repair_minutes, n_t)
+                fault_until[a] = inc.repair_min
+                state[a] = AmrState.FAULT
 
         # 3. Stations serve one AMR at a time, first come first served.
         for st in range(n_s):
@@ -146,14 +201,15 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
                     current[a] = None
                     state[a] = AmrState.IDLE
                     station_serving[st] = -1
-            if station_serving[st] < 0 and station_queue[st]:
+            if station_serving[st] < 0 and station_queue[st] and not station_down[t, st]:
                 a = station_queue[st].popleft()
                 task = current[a]
                 assert task is not None
                 task.served_min = t
                 state[a] = AmrState.SERVING
                 station_serving[st] = a
-                station_remaining[st] = int(rng.choice([1, 1, 2, 2, 2, 3]))
+                service = int(rng.choice([1, 1, 2, 2, 2, 3]))
+                station_remaining[st] = service + int(station_extra[t, st])
 
         # 4. Dispatch waiting tasks to the fullest available AMRs. Charging AMRs count
         #    as available once they are above the dispatchable level, which is how
@@ -166,7 +222,13 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
                 or (state[a] is AmrState.CHARGING and battery[a] >= cfg.battery_dispatchable_pct)
             ]
             available.sort(key=lambda a: -battery[a])
+            # Hold tasks whose line or station is down; the WCS would not release them.
+            held: deque[Task] = deque()
             for a in available:
+                while pending and (
+                    line_down[t, pending[0].line] or station_down[t, pending[0].station]
+                ):
+                    held.append(pending.popleft())
                 if not pending:
                     break
                 task = pending.popleft()
@@ -175,6 +237,8 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
                 current[a] = task
                 state[a] = AmrState.TO_PICKUP
                 remaining[a] = _travel(rng, to_pickup_mean[task.line])
+            held.extend(pending)
+            pending = held
 
         # 5. Idle AMRs go and charge: always when low, at night to top up, and
         #    during the day whenever there is nothing waiting (opportunity charging).
@@ -189,7 +253,22 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
 
         # 6. Battery and record.
         for a in range(n_a):
-            battery[a] = min(100.0, max(0.0, battery[a] + BATTERY_DELTA[state[a]]))
+            delta = BATTERY_DELTA[state[a]]
+            inc = battery_incident.get(a)
+            if (
+                delta < 0
+                and inc is not None
+                and inc.precursor_start_min <= t
+                and (inc.repair_min < 0 or t < inc.repair_min)
+            ):
+                # Faded cells: the same work costs up to ~1.6x the charge.
+                progress = min(
+                    1.0,
+                    (t - inc.precursor_start_min)
+                    / max(inc.planned_fault_min - inc.precursor_start_min, 1),
+                )
+                delta *= 1.0 + 0.6 * inc.severity * progress**2
+            battery[a] = min(100.0, max(0.0, battery[a] + delta))
             out_state[t, a] = state[a]
             out_battery[t, a] = battery[a]
             task = current[a]
@@ -202,5 +281,8 @@ def simulate(cfg: GeneratorConfig, rng: np.random.Generator) -> SimResult:
         amr_battery=out_battery,
         amr_line=out_line,
         station_queue=out_queue,
+        line_down=line_down,
+        station_down=station_down,
         tasks=tasks,
+        incidents=incidents,
     )

@@ -44,6 +44,9 @@ class GeneratorConfig(BaseModel):
     battery_opportunity_pct: float = Field(default=60.0, ge=20, le=100)
     battery_dispatchable_pct: float = Field(default=45.0, ge=10, le=100)
 
+    # Failure injection: incidents per failure mode. None means one per six days.
+    incidents_per_mode: int | None = Field(default=None, ge=0, le=20)
+
     @field_validator("start")
     @classmethod
     def _aware_midnight(cls, v: datetime) -> datetime:

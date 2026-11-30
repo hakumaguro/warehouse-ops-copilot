@@ -17,6 +17,7 @@ import pandas as pd
 
 from warehouse_copilot.domain import EventType
 from warehouse_copilot.generator.config import GENERATOR_VERSION, GeneratorConfig
+from warehouse_copilot.generator.failures import Incident, plan_incidents
 from warehouse_copilot.generator.layout import build_layout
 from warehouse_copilot.generator.sim import Task, simulate
 from warehouse_copilot.generator.telemetry import build_telemetry
@@ -29,6 +30,7 @@ class Dataset:
     telemetry: pd.DataFrame
     events: pd.DataFrame
     tasks: pd.DataFrame
+    labels: pd.DataFrame  # ground truth: one row per injected incident
 
 
 def _ts(cfg: GeneratorConfig, minutes: pd.Series) -> pd.Series:
@@ -67,7 +69,29 @@ def _tasks_frame(cfg: GeneratorConfig, tasks: list[Task]) -> pd.DataFrame:
     return out
 
 
-def _events_frame(tasks: pd.DataFrame) -> pd.DataFrame:
+def _labels_frame(cfg: GeneratorConfig, incidents: list[Incident]) -> pd.DataFrame:
+    done = [i for i in incidents if i.fault_min >= 0]
+    df = pd.DataFrame(
+        {
+            "incident_id": pd.Series([i.incident_id for i in done], dtype="string"),
+            "asset_id": pd.Series([i.asset_id for i in done], dtype="string"),
+            "failure_mode": pd.Series([i.mode.value for i in done], dtype="string"),
+            "fault_code": pd.Series([i.fault_code.value for i in done], dtype="string"),
+            "severity": pd.Series([round(i.severity, 3) for i in done], dtype="float64"),
+            "precursor_start_ts": _ts(cfg, pd.Series([i.precursor_start_min for i in done])),
+            "fault_ts": _ts(cfg, pd.Series([i.fault_min for i in done])),
+            "repair_ts": _ts(cfg, pd.Series([i.repair_min for i in done])),
+        }
+    )
+    df["downtime_min"] = (
+        pd.Series([i.repair_min - i.fault_min for i in done], dtype="int32")
+        if done
+        else pd.Series(dtype="int32")
+    )
+    return df
+
+
+def _events_frame(tasks: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
     def block(ts_col: str, event_type: EventType) -> pd.DataFrame:
         return pd.DataFrame(
             {
@@ -80,8 +104,25 @@ def _events_frame(tasks: pd.DataFrame) -> pd.DataFrame:
             }
         )
 
+    def faults(ts_col: str, event_type: EventType) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "ts": labels[ts_col],
+                "asset_id": labels["asset_id"],
+                "event_type": event_type.value,
+                "fault_code": labels["fault_code"],
+                "task_id": pd.Series(pd.NA, index=labels.index, dtype="string"),
+                "note": labels["incident_id"],
+            }
+        )
+
     events = pd.concat(
-        [block("start_ts", EventType.TASK_START), block("end_ts", EventType.TASK_END)],
+        [
+            block("start_ts", EventType.TASK_START),
+            block("end_ts", EventType.TASK_END),
+            faults("fault_ts", EventType.FAULT),
+            faults("repair_ts", EventType.REPAIR),
+        ],
         ignore_index=True,
     )
     events["event_type"] = events["event_type"].astype("string")
@@ -98,16 +139,19 @@ def generate(cfg: GeneratorConfig | None = None) -> Dataset:
     cfg = cfg or GeneratorConfig()
     # Two independent streams from one seed: changing how telemetry noise is drawn
     # does not reshuffle the task sequence, and vice versa.
-    sim_seed, sensor_seed = np.random.SeedSequence(cfg.seed).spawn(2)
-    sim = simulate(cfg, np.random.default_rng(sim_seed))
+    sim_seed, sensor_seed, failure_seed = np.random.SeedSequence(cfg.seed).spawn(3)
+    incidents = plan_incidents(cfg, np.random.default_rng(failure_seed))
+    sim = simulate(cfg, np.random.default_rng(sim_seed), incidents)
     telemetry = build_telemetry(cfg, sim, np.random.default_rng(sensor_seed))
     tasks = _tasks_frame(cfg, sim.tasks)
+    labels = _labels_frame(cfg, sim.incidents)
     return Dataset(
         config=cfg,
         assets=_assets_frame(cfg),
         telemetry=telemetry,
-        events=_events_frame(tasks),
+        events=_events_frame(tasks, labels),
         tasks=tasks,
+        labels=labels,
     )
 
 
@@ -118,6 +162,7 @@ def write(ds: Dataset, out_dir: Path) -> dict[str, object]:
         "telemetry": ds.telemetry,
         "events": ds.events,
         "tasks": ds.tasks,
+        "labels": ds.labels,
     }
     for name, df in tables.items():
         df.to_parquet(out_dir / f"{name}.parquet", index=False, compression="zstd")

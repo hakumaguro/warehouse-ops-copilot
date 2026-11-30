@@ -14,9 +14,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from warehouse_copilot.domain import AssetKind
+from warehouse_copilot.domain import AssetKind, FaultCode
 from warehouse_copilot.generator.config import GeneratorConfig
 from warehouse_copilot.generator.demand import is_operating
+from warehouse_copilot.generator.failures import FailureMode, ramp
 from warehouse_copilot.generator.sim import AmrState, SimResult
 
 TELEMETRY_COLUMNS = [
@@ -58,7 +59,9 @@ def _frame(
         "kind": kind.value,
     }
     for name, values in columns.items():
-        data[name] = values.T.reshape(-1)  # asset-major order: one asset's series is contiguous
+        data[name] = np.asarray(values).T.reshape(
+            -1
+        )  # asset-major order: one asset's series is contiguous
     return pd.DataFrame(data)
 
 
@@ -77,11 +80,13 @@ def build_telemetry(
     moving = np.isin(state, [AmrState.TO_PICKUP, AmrState.TO_STATION])
     carrying = state == AmrState.TO_STATION
     speed = np.where(moving, np.clip(rng.normal(1.2, 0.08, size=state.shape), 0.6, 1.5), 0.0)
+    faulted = state == AmrState.FAULT
     current = np.select(
-        [moving, state == AmrState.CHARGING],
-        [3.8 + 1.2 * speed + 0.8 * carrying, 0.15],
+        [moving, state == AmrState.CHARGING, faulted],
+        [3.8 + 1.2 * speed + 0.8 * carrying, 0.15, 0.05],
         default=0.6,
     ) + rng.normal(0, 0.12, size=state.shape)
+    amr_codes = np.where(faulted, FaultCode.AMR_BATT_LOW.value, None)
     amr_temp = ambient + 4.0 + _lagged(2.2 * current, alpha=0.04) + rng.normal(0, 0.15, state.shape)
     battery = np.clip(sim.amr_battery + rng.normal(0, 0.2, size=state.shape), 0, 100)
     amr_ids = [f"AMR-{i:02d}" for i in range(1, n_a + 1)]
@@ -94,6 +99,7 @@ def build_telemetry(
             "temperature_c": amr_temp,
             "speed_mps": speed,
             "battery_pct": battery,
+            "error_code": amr_codes,
         },
     )
 
@@ -106,7 +112,7 @@ def build_telemetry(
     line_load = heading.sum(axis=1)  # (minutes, lines)
     seg_line = np.repeat(np.arange(cfg.n_lines), cfg.segments_per_line)
     seg_load = line_load[:, seg_line] + rng.poisson(0.6, size=(n_t, cfg.n_segments)) * operating
-    running = np.broadcast_to(operating, seg_load.shape)
+    running = operating & ~sim.line_down[:, seg_line]
     rated = 4.0
     seg_speed = np.where(running, 0.8 * (1 + rng.normal(0, 0.01, seg_load.shape)), 0.0)
     seg_current = np.where(
@@ -114,8 +120,36 @@ def build_telemetry(
         0.35 * rated + 0.25 * seg_load + rng.normal(0, 0.08, seg_load.shape),
         0.0,
     )
+    extra_heat = np.zeros_like(seg_current)
+    seg_codes = np.full(seg_current.shape, None, dtype=object)
+    # Every photo-eye gives the odd false stop (dust, a tote edge); a failing one
+    # gives many. The background rate keeps a single blip from being a giveaway.
+    blips = (rng.random(seg_current.shape) < 0.0005) & running
+    for inc in sim.incidents:
+        col = inc.asset_index
+        if inc.mode is FailureMode.BEARING_WEAR:
+            # Friction: current up 15-30%, plus heat the bearing itself makes.
+            r = ramp(n_t, inc, until=inc.fault_min)
+            seg_current[:, col] *= 1 + (0.15 + 0.15 * inc.severity) * r
+            extra_heat[:, col] += (5 + 3 * inc.severity) * r
+            seg_current[inc.fault_min, col] = 2.5 * rated  # stall spike as it jams
+        elif inc.mode is FailureMode.SENSOR_FLAP:
+            # A dirty or loose photo-eye: one-minute false stops, more and more often.
+            r = ramp(n_t, inc, until=inc.fault_min)
+            blips[:, col] |= (rng.random(n_t) < 0.05 * inc.severity * r) & running[:, col]
+        else:
+            continue
+    seg_speed[blips] = 0.0
+    seg_current[blips] *= 0.3
+    seg_codes[blips] = FaultCode.CV_SENSOR.value
+    for inc in sim.incidents:
+        if inc.mode in (FailureMode.BEARING_WEAR, FailureMode.SENSOR_FLAP):
+            seg_codes[inc.fault_min : inc.repair_min, inc.asset_index] = inc.fault_code.value
     seg_temp = (
-        ambient + 2.0 + _lagged(3.0 * seg_current, alpha=0.03) + rng.normal(0, 0.15, seg_load.shape)
+        ambient
+        + 2.0
+        + _lagged(3.0 * seg_current + extra_heat, alpha=0.03)
+        + rng.normal(0, 0.15, seg_load.shape)
     )
     seg_ids = [f"CV-{i:02d}" for i in range(1, cfg.n_segments + 1)]
     conveyor = _frame(
@@ -126,18 +160,25 @@ def build_telemetry(
             "motor_current_a": np.clip(seg_current, 0, None),
             "temperature_c": seg_temp,
             "speed_mps": seg_speed,
+            "error_code": seg_codes,
         },
     )
 
     # ---- Stations
     st_ids = [f"ST-{i:02d}" for i in range(1, cfg.n_stations + 1)]
-    station = _frame(ts, st_ids, AssetKind.STATION, {"queue_len": sim.station_queue})
+    st_codes = np.where(sim.station_down, FaultCode.ST_CONGESTION.value, None)
+    station = _frame(
+        ts,
+        st_ids,
+        AssetKind.STATION,
+        {"queue_len": sim.station_queue, "error_code": st_codes},
+    )
 
     df = pd.concat([amr, conveyor, station], ignore_index=True)
     for col in ("motor_current_a", "temperature_c", "speed_mps", "battery_pct"):
         df[col] = df[col].astype("float32").round(2)
     df["queue_len"] = df["queue_len"].astype("Int16")
-    df["error_code"] = pd.Series(pd.NA, index=df.index, dtype="string")
+    df["error_code"] = df["error_code"].astype("string")
     df["asset_id"] = df["asset_id"].astype("string")
     df["kind"] = df["kind"].astype("string")
     return df[TELEMETRY_COLUMNS]
