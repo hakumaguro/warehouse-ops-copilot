@@ -1,5 +1,7 @@
 # Warehouse Ops Copilot
 
+**English** | [日本語](README.ja.md) | [ไทย](README.th.md)
+
 An LLM agent that answers warehouse operations questions (throughput, faults, asset health,
 what to do about a fault) from AMR and conveyor telemetry, in English or Japanese, measured
 on a graded eval set. Everything runs on synthetic data from a seeded simulator in this repo.
@@ -127,7 +129,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 ```bash
 make setup     # uv sync --locked --all-extras
 make data      # 30 days of synthetic data, seed 42, in data/generated
-make test      # 145 tests, no network, no API key
+make test      # 159 tests, no network, no API key
 make eval      # score the offline rule baseline
 make app       # Streamlit page; replay and rule-baseline modes need no key
 ```
@@ -157,12 +159,6 @@ src/warehouse_copilot/
 evals/         golden.json and results
 docs/          model card and charts
 ```
-
-## 日本語の概要
-
-倉庫の AMR・コンベヤのテレメトリ（合成データ）に対して、稼働状況・故障・設備の状態・対処手順を
-日本語または英語で答える LLM エージェントです。回答は 30 問の評価セットで自動採点し、
-故障リスクは LightGBM モデルで 24 時間前に予測します（テスト月で 20 件中 15 件を検知、警告は中央値で 21 時間前）。
 
 ## Data and license
 
