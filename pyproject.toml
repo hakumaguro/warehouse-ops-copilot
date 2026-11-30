@@ -16,6 +16,13 @@ dependencies = [
 [project.scripts]
 woc-generate = "warehouse_copilot.generator.cli:main"
 woc-train = "warehouse_copilot.model.train:main"
+woc-chat = "warehouse_copilot.agent.cli:main"
+
+[project.optional-dependencies]
+llm = [
+    "anthropic>=2.14.0",
+    "openai>=3.60.0",
+]
 
 [dependency-groups]
 dev = [
