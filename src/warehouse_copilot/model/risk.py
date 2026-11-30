@@ -70,6 +70,9 @@ def _describe(name: str, value: float) -> str:
 
 @cache
 def load(path: Path = ARTIFACTS) -> RiskModel:
-    meta = json.loads((path / "risk_meta.json").read_text())
-    booster = lgb.Booster(model_file=str(path / "risk_lgbm.txt"))
+    meta = json.loads((path / "risk_meta.json").read_text(encoding="utf-8"))
+    # Read the text ourselves and drop any "\r": LightGBM's parser fails on CRLF
+    # line endings, which a Windows checkout can produce.
+    model_text = (path / "risk_lgbm.txt").read_text(encoding="utf-8").replace("\r", "")
+    booster = lgb.Booster(model_str=model_text)
     return RiskModel(booster=booster, threshold=float(meta["threshold"]), meta=meta)

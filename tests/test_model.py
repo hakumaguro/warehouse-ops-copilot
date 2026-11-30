@@ -101,6 +101,19 @@ def test_saved_model_loads_from_text_and_meets_its_card() -> None:
     assert test["recall"] >= 0.6
 
 
+def test_model_loads_from_a_crlf_checkout(tmp_path, ds) -> None:
+    # Git for Windows can check text files out with CRLF line endings, and
+    # LightGBM's own file parser rejects that ("expect a tree here").
+    for name in ("risk_lgbm.txt", "risk_meta.json"):
+        text = (ARTIFACTS / name).read_bytes().replace(b"\r\n", b"\n")
+        (tmp_path / name).write_bytes(text.replace(b"\n", b"\r\n"))
+    assert b"\r\n" in (tmp_path / "risk_lgbm.txt").read_bytes()
+    crlf = load.__wrapped__(tmp_path)
+    X = build_features(ds.telemetry).head(200)[FEATURE_NAMES]
+    assert np.array_equal(crlf.booster.predict(X), load().booster.predict(X))
+    assert crlf.threshold == load().threshold
+
+
 def test_scores_come_with_reasons_for_a_worn_bearing(ds) -> None:
     jam = ds.labels[ds.labels["failure_mode"] == "bearing_wear"].iloc[0]
     feats = build_features(ds.telemetry)

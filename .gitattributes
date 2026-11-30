@@ -1,0 +1,8 @@
+# Check out every text file with LF line endings, on every OS.
+# Git for Windows defaults to CRLF, and LightGBM cannot parse a model file
+# with CRLF line endings ("Model format error, expect a tree here").
+* text=auto eol=lf
+
+# Binary files: never touch.
+*.png binary
+*.parquet binary
