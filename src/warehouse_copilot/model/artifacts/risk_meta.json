@@ -1,0 +1,139 @@
+{
+  "model": "LightGBM binary classifier",
+  "target": "asset has a fault within the next 24 h",
+  "features": [
+    "kind_code",
+    "run_min",
+    "d_current_6h",
+    "d_current_24h",
+    "d_temp_6h",
+    "d_temp_24h",
+    "d_temp_trend",
+    "blips_6h",
+    "blips_24h",
+    "blips_trend",
+    "d_drain_24h",
+    "d_drain_72h",
+    "d_queue_3h",
+    "queue_max_3h"
+  ],
+  "threshold": 0.625,
+  "train_seeds": [
+    101,
+    102,
+    103
+  ],
+  "valid_seed": 104,
+  "test_seed": 42,
+  "train_rows": 79766,
+  "train_positive_rate": 0.0181,
+  "params": {
+    "objective": "binary",
+    "learning_rate": 0.05,
+    "num_leaves": 15,
+    "min_data_in_leaf": 40,
+    "feature_fraction": 0.9,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "seed": 0,
+    "deterministic": true,
+    "force_row_wise": true,
+    "num_threads": 2,
+    "verbose": -1
+  },
+  "rounds": 300,
+  "lightgbm_version": "4.7.0",
+  "metrics": {
+    "valid": {
+      "rows": 26587,
+      "positive_rate": 0.0181,
+      "pr_auc": 0.581,
+      "threshold": 0.625,
+      "incidents": 20,
+      "caught": 14,
+      "recall": 0.7,
+      "median_lead_h": 17.2,
+      "false_alert_days_per_week": 2.8,
+      "by_mode": [
+        {
+          "failure_mode": "battery_fade",
+          "incidents": 5,
+          "caught": 4,
+          "median_lead_h": 17.9
+        },
+        {
+          "failure_mode": "bearing_wear",
+          "incidents": 5,
+          "caught": 5,
+          "median_lead_h": 21.6
+        },
+        {
+          "failure_mode": "sensor_flap",
+          "incidents": 5,
+          "caught": 5,
+          "median_lead_h": 8.8
+        },
+        {
+          "failure_mode": "station_overload",
+          "incidents": 5,
+          "caught": 0,
+          "median_lead_h": null
+        }
+      ]
+    },
+    "test": {
+      "rows": 26588,
+      "positive_rate": 0.0181,
+      "pr_auc": 0.513,
+      "threshold": 0.625,
+      "incidents": 20,
+      "caught": 15,
+      "recall": 0.75,
+      "median_lead_h": 20.2,
+      "false_alert_days_per_week": 5.61,
+      "by_mode": [
+        {
+          "failure_mode": "battery_fade",
+          "incidents": 5,
+          "caught": 5,
+          "median_lead_h": 20.3
+        },
+        {
+          "failure_mode": "bearing_wear",
+          "incidents": 5,
+          "caught": 5,
+          "median_lead_h": 22.6
+        },
+        {
+          "failure_mode": "sensor_flap",
+          "incidents": 5,
+          "caught": 5,
+          "median_lead_h": 4.8
+        },
+        {
+          "failure_mode": "station_overload",
+          "incidents": 5,
+          "caught": 0,
+          "median_lead_h": null
+        }
+      ]
+    }
+  },
+  "importance_gain": {
+    "kind_code": 481.6,
+    "run_min": 786.4,
+    "d_current_6h": 1135.7,
+    "d_current_24h": 4664.6,
+    "d_temp_6h": 4007.4,
+    "d_temp_24h": 5016.5,
+    "d_temp_trend": 22794.9,
+    "blips_6h": 4652.9,
+    "blips_24h": 8745.1,
+    "blips_trend": 5530.5,
+    "d_drain_24h": 19598.8,
+    "d_drain_72h": 7817.4,
+    "d_queue_3h": 1351.2,
+    "queue_max_3h": 1610.0
+  }
+}

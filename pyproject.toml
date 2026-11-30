@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=2.0.1",
+    "lightgbm>=4.7.0",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
@@ -14,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 woc-generate = "warehouse_copilot.generator.cli:main"
+woc-train = "warehouse_copilot.model.train:main"
 
 [dependency-groups]
 dev = [
