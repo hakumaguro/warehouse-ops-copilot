@@ -288,7 +288,7 @@ def test_baseline_router_dates_and_routes(env) -> None:
     assert router.dates("totes yesterday") == ("2026-11-20", "2026-11-20")
     assert router.dates("faults since 2026-11-10") == ("2026-11-10", "2026-11-21")
     assert router.dates("11月12日から11月14日") == ("2026-11-12", "2026-11-14")
-    assert router.route("CV_JAMの対処手順は？") == (  # noqa: RUF001 (real JA input)
+    assert router.route("CV_JAMの対処手順は？") == (
         "get_procedure",
         {"fault_code": "CV_JAM", "lang": "ja"},
     )

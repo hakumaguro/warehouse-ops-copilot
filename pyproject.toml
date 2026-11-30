@@ -17,6 +17,7 @@ dependencies = [
 woc-generate = "warehouse_copilot.generator.cli:main"
 woc-train = "warehouse_copilot.model.train:main"
 woc-chat = "warehouse_copilot.agent.cli:main"
+woc-eval = "warehouse_copilot.evals.cli:main"
 
 [project.optional-dependencies]
 llm = [
@@ -46,6 +47,8 @@ target-version = "py312"
 # E/F: pyflakes + pycodestyle basics, I: import sorting, UP: modern syntax,
 # B: likely bugs, SIM: simplifications, RUF: ruff's own checks.
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# Japanese questions and answers use full-width punctuation on purpose.
+allowed-confusables = ["？", "：", "（", "）", "−"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
