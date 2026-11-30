@@ -1,5 +1,5 @@
 # Shortcuts. Each target is one uv command, so nothing here is required.
-.PHONY: setup data test lint eval eval-claude eval-replay train charts
+.PHONY: setup data test lint eval eval-claude eval-replay train charts app
 
 setup:
 	uv sync --all-extras
@@ -31,3 +31,7 @@ eval-claude: data
 eval-replay: data
 	uv run woc-eval run --provider replay --replay-file recordings/eval_claude.jsonl \
 		--out evals/results/replay.json
+
+# The Streamlit page. Replay and rule-baseline modes need no key.
+app: data
+	uv run streamlit run app.py

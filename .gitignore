@@ -11,3 +11,4 @@ data/generated/
 .DS_Store
 .idea/
 .vscode/
+logs/
